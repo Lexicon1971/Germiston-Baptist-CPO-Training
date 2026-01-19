@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { COURSE_MODULES, FINAL_QUIZ, POLICY_CPO, POLICY_PASTOR } from './constants';
 import { ContentItem } from './types';
 
@@ -58,6 +58,57 @@ const App: React.FC = () => {
   const [showExplanation, setShowExplanation] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [activeExtraInfo, setActiveExtraInfo] = useState<ContentItem | null>(null);
+  const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
+
+  useEffect(() => {
+    const loadVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        const femaleVoice = voices.find(voice =>
+          /female/i.test(voice.name) ||
+          /zira/i.test(voice.name) ||
+          /samantha/i.test(voice.name) ||
+          /google uk english female/i.test(voice.name)
+        );
+        voiceRef.current = femaleVoice || voices.find(v => /en/i.test(v.lang)) || voices[0];
+      }
+    };
+
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasStarted && !isQuizStarted && currentModule.narrationText) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(currentModule.narrationText);
+      if (voiceRef.current) {
+        utterance.voice = voiceRef.current;
+        utterance.lang = voiceRef.current.lang;
+        utterance.rate = 0.95;
+        utterance.pitch = 1.1;
+      }
+      window.speechSynthesis.speak(utterance);
+    }
+  }, [currentModuleIndex, hasStarted, isQuizStarted]);
+
+  useEffect(() => {
+    if (isFinished && isPassed) {
+      const message = "Well done you have completed the training, however if you are going to be working with children here at Germiston Baptist Church there are a few more hurdles to clear, namely register clearance at police, and passing the Child Protection Test. Thank you for coming alongside us and protecting the next generation, to Know, Love and obey God in a safe cared for environment.";
+      const utterance = new SpeechSynthesisUtterance(message);
+      if (voiceRef.current) {
+        utterance.voice = voiceRef.current;
+        utterance.lang = voiceRef.current.lang;
+        utterance.rate = 0.95;
+        utterance.pitch = 1.1;
+      }
+      window.speechSynthesis.speak(utterance);
+    }
+  }, [isFinished, isPassed]);
   
   const currentModule = COURSE_MODULES[currentModuleIndex];
   const progress = ((currentModuleIndex + 1) / COURSE_MODULES.length) * 100;
@@ -105,6 +156,7 @@ const App: React.FC = () => {
   };
 
   const resetCourse = () => {
+    window.speechSynthesis.cancel();
     setCurrentModuleIndex(0);
     setIsQuizStarted(false);
     setQuizScore(0);
@@ -116,6 +168,7 @@ const App: React.FC = () => {
   };
 
   const exitApp = () => {
+    window.speechSynthesis.cancel();
     if (window.confirm("Training completed. Would you like to exit?")) {
       window.close();
       setTimeout(() => {
